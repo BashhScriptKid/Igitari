@@ -27,7 +27,13 @@ None of that needs explaining away. It is the before-picture, and without it the
 | mouse and key navigation | `fzf` — commits, tags, reflogs, stashes, dangling objects, and the staged / unstaged / tracked / untracked file lists |
 | **the rebase todo list** | **not yet** |
 
-The last row is the remaining distance. `reword` already runs a scripted `git rebase -i`, so the machinery is here; what is missing is the list to drive it.
+The last row is the remaining distance, and its status is **open, blocked on a
+model** — not declined, not merely unbuilt. The machinery is here: `reword`
+already runs a scripted `git rebase -i`, so one editor script emitting several
+lines instead of one is the whole mechanical gap. What is missing is an
+interaction model that expresses the todo list in her native sequential-CLI
+form — see ROADMAP, "The rebase todo list — open, blocked on a model", for why
+reorder is the sticking point and what a working model would have to do.
 
 **Do not write the goal into the origin.** A document that says she was always meant to be lazygit-in-words is a lie about May 2025, and it is the kind of lie a design document tells when nobody wrote down where the ambition came from.
 

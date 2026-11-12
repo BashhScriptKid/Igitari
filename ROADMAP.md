@@ -122,24 +122,82 @@ Two possible seams, in order of preference:
 Prefer the explicit one. A new word appearing in her vocabulary should be a
 deliberate act, not a side effect of what happens to be in scope.
 
-### 3. The rebase todo list
+### 3. The rebase todo list — open, blocked on a model
 
-The one lazygit channel she does not have. lazygit's signature interaction is
-the list: reorder, squash, drop, edit a set of commits, with a preview of what
-you get. She has the individual operations as words — `squash`, `reword`,
+The one lazygit channel she does not have, and the largest remaining piece of
+the goal. It is **not declined and not deferred as unworthy** — a sequential
+CLI that expresses a rebase plan is a good thing to want. What is missing is
+the *interaction model*, and until one is found this stays open rather than
+either built or refused.
+
+#### What is already here
+
+She has the individual operations as words — `squash`, `reword`,
 `transplant`, `decimate`, `movehead` — and the machinery, because `reword`
-already runs a scripted `git rebase -i` with an editor that rewrites a line.
+already runs a scripted `git rebase -i` with a `GIT_SEQUENCE_EDITOR` that
+rewrites a line. One editor script emitting **several** lines instead of one is
+the whole of the mechanical gap.
 
-What is missing is the list to drive it with.
+#### What the list has to express
 
-The form it should take is a `fzf` picker over the commits in the range, and
-the thing it produces is the same scripted `rebase -i` that `reword` already
-runs — one editor script, several lines. Which also means the safety rule
-holds: the picker shows what would happen before it happens, and nothing is
-rewritten on a guess.
+The todo file is a small program, not a set of flags:
 
-This is the largest remaining piece of the goal (lazygit-parity in the
-shell), and it is a known-shaped job rather than an open one.
+```
+pick   a1b2c3d Add user model
+squash d4e5f6a Fix typo in README      <- folds into the line ABOVE it
+reword 7g8h9i0 Wire up the login form
+drop   j1k2l3m Patch the null check
+```
+
+Three properties fall out of that, and each one is a constraint on any model:
+
+- **`squash` and `fixup` refer to their neighbour.** A line is not valid on its
+  own; the first line must be `pick`. Validation is per-adjacent-pair, not
+  per-line.
+- **Order is the operation.** There is no `move` verb — moving a commit means
+  moving its line. Position in the file *is* position in history.
+- **Replay can conflict mid-plan.** Reordering can break a commit that
+  depended on an earlier one. `squash 3` either works or refuses; a reorder can
+  succeed four times and then stop, handing back a conflict on a plan the user
+  believed was settled. So a preview is not optional, and `abort` has to be the
+  clean way out — which it is, and it is tested.
+
+#### The three surfaces, and why none is hers yet
+
+| surface | works? | why it is not the answer |
+|---|---|---|
+| **upfront text list** (`git rebase -i`) | yes | it *is* a text editor. Reproducing one in the shell is a wrapper around the tool that already does it, and the user already has an editor they know. |
+| **TUI** (lazygit) | yes | she already hands off to it with `Ctrl+G`. Rebuilding a worse version is negative payoff. |
+| **sequential CLI** | **not found** | this is her native form — type a line, see a result, type the next — and nothing known yet expresses *reorder* in it. Reorder is spatial; a sequence of lines is temporal. |
+
+That last row is the whole open question. Not "can she hold a plan across
+commands" — that is settled by the guard, and the answer is no:
+
+> **selector-in, selector-out.** A command prints a value or acts, then returns
+> to the prompt. No state outlives a command.
+
+A `rebase-todo>` mode that accumulates a plan across prompt lines would be a
+screen pretending not to be one, and is refused for the same reason the
+staging/hunk manager is. A loop *inside* one command execution — the way `fzf`
+owns the terminal while it runs and hands back — stays on the right side of the
+guard. So the question is not about state. It is about whether reordering can
+be **said one line at a time** at all.
+
+#### What a working model would have to be
+
+Written down so the idea can be picked up rather than re-derived:
+
+- expresses an **order**, not just a selection — `fzf` cannot, it is a filter
+- lets each line be **invalid or valid in view of its neighbour**, since
+  `squash` folds upward
+- shows the resulting commits **before** anything is rewritten
+- abandons cleanly on `Esc` without inventing a `done`/`cancel` vocabulary
+- produces, at the end, the same scripted `GIT_SEQUENCE_EDITOR` that `reword`
+  already runs
+
+If a model satisfying all five turns up, this becomes buildable and belongs in
+her shape. If not, `git rebase -i` and `Ctrl+G` are both fine answers and the
+row stays empty with a reason.
 
 ## Not doing — with reasons
 
