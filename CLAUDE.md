@@ -190,6 +190,30 @@ mistake writing it*, because that is about **her conduct**, not her concept.
 4. Did I write "she" where I meant the author? Then the third person is right,
    and the fault is admitted plainly.
 
+### Her wording is not under test
+
+A test asserts **behaviour** and the **facts a message carries** — a count, a
+branch name, a path, a command it offers. It does not assert the sentences.
+
+The reason is the author. She speaks in one voice and that voice is hers to
+change; a test that pins a phrase makes a copy edit cost a test edit, and
+that is exactly backwards — the words are the part nobody else owns.
+
+So:
+
+- Assert that HEAD did not move, that no branch moved, that the exit status
+  is right, that the file is not on disk.
+- Assert the facts the user acts on: the branch name, the count, the command
+  she offers.
+- Do **not** assert on sentences. `assert_contains "$out" "Nothing to move
+  forward to"` is a test of her prose dressed up as a test of her behaviour.
+- A negative assertion about *git's* wording is fine — "must not pass
+  git's pathspec error through" is a claim about behaviour, and no rewording
+  of hers reintroduces it.
+
+Where a decision about wording matters, it goes in the help page or in the
+code, where the author can see and change it, not in a test that only fails.
+
 ## Key Design Patterns
 
 - **`validate_arg()`** — A centralized argument matcher that accepts Unix (`--help`), short (`-h`), DOS (`/?`), and bare-word forms.
