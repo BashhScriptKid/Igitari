@@ -28,10 +28,23 @@ _oracle_bash() {
 # segments can be collected instead of executed.
 #
 # The stub is defined inside a subshell so it cannot leak into the next test.
+# The stub prints the command instead of running it, so the comparison is
+# about *which* commands run and in what order.
+#
+# It has to report a real status, though: the grouping corpus includes 'false',
+# and a stub that always returns 0 makes 'a || b' never take its right branch.
+# The original corpus was all 'echo', where 'return 0' was safe and this
+# question never came up.
 _subject_igitari() {
     local line="$1"
     (
-        execute_command() { printf '%s\n' "$1"; return 0; }
+        execute_command() {
+            printf '%s\n' "$1"
+            case "$1" in
+            false|false\ *) return 1 ;;
+            *)              return 0 ;;
+            esac
+        }
         process_command_line "$line"
     ) 2>/dev/null
 }

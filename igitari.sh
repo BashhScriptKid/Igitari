@@ -8151,37 +8151,49 @@ __split_operators() {
     return 0
 }
 
-process_command_line() {
-    local input="$1"
-    local git_path="${2:-$GIT_PATH}"
-
-    # Trim whitespace using bash builtins (avoids xargs interpreting --version etc.)
-    read -r input <<< "$input"
-    [[ -z "$input" ]] && return 0
-
-    # Split on operators while preserving quoted strings
-    local IFS=$'\n'
-    local -a commands
-    __split_operators "$input" commands
+__run_group() {
+    # Run an already-split and-or list. process_command_line() splits a line and
+    # then calls this shape by falling into the same loop; a group arrives
+    # already split, so it cannot go through the splitter again -- re-joining
+    # and re-splitting would lose the very boundaries that were found.
+    local git_path="$1"
+    shift
+    local -a commands=("$@")
 
     local last_exit_code=0
     local should_execute=1
 
     while ((${#commands[@]} > 0)); do
         local cmd="${commands[0]}"
-        commands=("${commands[@]:1}") # drop first element
+        commands=("${commands[@]:1}")
 
         case "$cmd" in
-        # POSIX evaluates an and-or list left to right, and each operator
-        # decides on the status of the last command that actually ran. The
-        # flag is therefore set, never accumulated: a satisfied '||' must
-        # not stop the '&&' after it from running.
         "&&")  should_execute=$(( last_exit_code == 0 )) ;;
         "||")  should_execute=$(( last_exit_code != 0 )) ;;
         ";")   should_execute=1 ;;
+        "(")
+            local -a group=()
+            local depth=1
+            while ((${#commands[@]} > 0)); do
+                local tok="${commands[0]}"
+                commands=("${commands[@]:1}")
+                case "$tok" in
+                "(") ((depth++)) ;;
+                ")")
+                    ((depth--))
+                    ((depth == 0)) && break
+                    ;;
+                esac
+                group+=("$tok")
+            done
+            if [[ "$should_execute" -eq 1 ]]; then
+                __run_group "$git_path" "${group[@]}"
+                last_exit_code=$?
+            fi
+            ;;
         *)
             if [[ "$should_execute" -eq 1 ]]; then
-                read -r cmd <<< "${cmd}" # Trim whitespace
+                read -r cmd <<< "${cmd}"
                 execute_command "${cmd}" "${git_path}"
                 last_exit_code=$?
             else
@@ -8192,6 +8204,27 @@ process_command_line() {
     done
 
     return $last_exit_code
+}
+
+process_command_line() {
+    local input="$1"
+    local git_path="${2:-$GIT_PATH}"
+
+    # Trim whitespace using bash builtins (avoids xargs interpreting --version etc.)
+    read -r input <<< "$input"
+    [[ -z "$input" ]] && return 0
+
+    # Split on operators while preserving quoted strings, then evaluate.
+    #
+    # The splitter is the only part that sees a line; evaluation works on the
+    # segment list. A group recurses on its own slice of that list, which is
+    # why __run_group takes segments and not a string -- re-joining them would
+    # lose the group boundaries that were just found.
+    local IFS=$'\n'
+    local -a commands
+    __split_operators "$input" commands
+
+    __run_group "$git_path" "${commands[@]}"
 }
 
 #--|HIST_MGMT                                                         [STDLIB]
