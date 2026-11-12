@@ -85,6 +85,52 @@ echo one && echo "two && three" && echo four
 CORPUS
 }
 
+# Grouping. bash evaluates these, so bash is the oracle for them too -- and a
+# flat left-to-right evaluator gets several of them wrong, which is the point.
+# Every case here is one where grouping changes which commands run, or where
+# it should not.
+_grouping_corpus() {
+    cat <<'CORPUS'
+echo one && (echo two || echo three)
+(echo one && echo two) || echo three
+(echo one || echo two) && echo three
+echo one && (echo two && echo three)
+echo one || (echo two && echo three)
+(echo one || echo two || echo three) && echo four
+echo one && (echo two || echo three) && echo four
+(echo one && echo two) || (echo three && echo four)
+echo one && (echo two) && echo three
+(echo one) || echo two
+echo one && (echo "a && b" || echo three)
+echo one || (echo "a || b" && echo three)
+echo one && (false || echo recovered) && echo after
+(false) || echo one && echo two
+echo one || (false && echo two) || echo three
+CORPUS
+}
+
+# Fails until the parser learns grouping. That is deliberate: the oracle is
+# written first so the parser is judged by something independent of it, rather
+# than the other way round.
+t_grouping_agrees_with_bash() {
+    local line oracle subject
+    local -a corpus=()
+    mapfile -t corpus < <(_grouping_corpus)
+
+    for line in "${corpus[@]}"; do
+        [[ -z "$line" ]] && continue
+
+        oracle="$(_oracle_bash "$line" | _normalise_list)"
+        subject="$(_subject_igitari "$line" | _normalise_list)"
+
+        [[ "$oracle" == "$subject" ]] && continue
+
+        fail_assert "bash and Igitari disagree on [$line]"$'\n' \
+            "        bash:    $(printf '%s' "$oracle" | tr '\n' '|')"$'\n' \
+            "        igitari: $(printf '%s' "$subject" | tr '\n' '|')"
+    done
+}
+
 # The two must agree, command for command.
 t_operator_layer_agrees_with_bash() {
     local line oracle subject
