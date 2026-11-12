@@ -247,6 +247,14 @@ loop with `continue` in it, in the shell Igitari was sourced into, and asserts
 that the builtin still skips the iteration. That is the proof the collision is
 gone rather than hidden.
 
+And the standing reason not to rename it anyway: any bash loop she grows later
+will want `continue`, so avoiding the word inside the implementation is the
+ordinary, no-brainer precaution anyone writing shell would take. That is a
+reason to keep the *implementation* off the builtin's name, which is now done.
+It is not a reason to give up the user-facing word, which costs the pair with
+`abort` and moves her away from git's own vocabulary to spare a collision that
+no longer exists.
+
 #### Why the pair qualifies at all
 
 The manual version is a *procedure* — you must first work out which of merge /
