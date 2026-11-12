@@ -7983,6 +7983,16 @@ __split_operators() {
     local q=""          # active quote: '' for none, "'" or '"'
     local depth=0       # nested $( ) depth
     local ch next
+    # Command position: true when the text so far in this segment is blank,
+    # i.e. the next word would be the command itself. A '(' there opens a
+    # group; a '(' anywhere else is part of a word -- 'echo (a)' is a syntax
+    # error in bash, not a group, and 'f (x)' passes '(' as an argument.
+    #
+    # This is the one idea borrowed from framehead's tokeniser, which tracks
+    # the same thing as _cmd_pos. Quoting alone cannot answer it: the question
+    # is about position in the command, not about what surrounds the paren.
+    local cmd_pos=1
+    local group=0       # how deep inside '(' ')' groups this scanner is
 
     while ((i < len)); do
         ch="${line:i:1}"
@@ -8044,10 +8054,12 @@ __split_operators() {
                     [[ -n "$trimmed" ]] && _segments+=("$trimmed")
                     _segments+=("$ch$next")
                     seg=""
+                    cmd_pos=1
                     ((i += 2))
                     continue
                 fi
                 seg+="$ch"
+                cmd_pos=0
                 ;;
             ';')
                 if [[ -z "$q" ]]; then
@@ -8056,12 +8068,78 @@ __split_operators() {
                     [[ -n "$trimmed" ]] && _segments+=("$trimmed")
                     _segments+=(";")
                     seg=""
+                    cmd_pos=1
                 else
                     seg+="$ch"
                 fi
                 ;;
+            '(')
+                # A group only opens at command position and not as the head
+                # of a process substitution: '<(' and '>(' are a redirect
+                # followed by a subshell, and their operators belong inside.
+                # '<(' and '>(' : the character immediately before the paren
+                # decides. Checked against the line, not against parsed state,
+                # because no amount of bookkeeping makes 'diff <(' a group.
+                # Two independent ways to be a group: command position (so
+                # '(a) || b' opens one), or the tail of a redirection that is
+                # not '<('/'>(' . The second needs no cmd_pos: 'diff <(a)' has
+                # cmd_pos 0 by then, and must not open a group either way.
+                local prev="${line:i-1:1}"
+                local is_procsub=0
+                [[ "$prev" == "<" || "$prev" == ">" ]] && is_procsub=1
+                if [[ -z "$q" ]] && ((group == 0)) && ((is_procsub == 0)) &&
+                    { ((cmd_pos)) || [[ "$seg" =~ ^[[:space:]]*$ ]]; }; then
+                    local trimmed="${seg#"${seg%%[![:space:]]*}"}"
+                    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+                    [[ -n "$trimmed" ]] && _segments+=("$trimmed")
+                    _segments+=("(")
+                    seg=""
+                    ((group++))
+                    # Whatever came before the group ended with it: the next
+                    # word is the first command inside the group.
+                    ((i++))
+                    continue
+                else
+                    seg+="$ch"
+                fi
+                cmd_pos=0
+                ;;
+            ')')
+                if [[ -z "$q" ]] && ((group > 0)); then
+                    local trimmed="${seg#"${seg%%[![:space:]]*}"}"
+                    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+                    [[ -n "$trimmed" ]] && _segments+=("$trimmed")
+                    _segments+=(")")
+                    seg=""
+                    ((group--))
+                    cmd_pos=1
+                else
+                    seg+="$ch"
+                    cmd_pos=0
+                fi
+                ;;
+            ' ' | $'\t')
+                # Whitespace does not end command position: '&& (a)' and
+                # '&&  (a)' are the same command. Only a word does.
+                seg+="$ch"
+                ;;
+            '<' | '>')
+                # '<(...)' and '>(...)' are a redirect into a subshell: the
+                # whole construct is one word, and its operators belong inside.
+                # Enter the same opaque mode '$(' uses, or the '&&' inside a
+                # process substitution is mistaken for a top-level operator.
+                if [[ -z "$q" ]] && [[ "${line:i+1:1}" == "(" ]]; then
+                    depth=1
+                    seg+="$ch("
+                    ((i += 2))
+                    continue
+                fi
+                # A plain redirection does not consume command position.
+                seg+="$ch"
+                ;;
             *)
                 seg+="$ch"
+                cmd_pos=0
                 ;;
         esac
         ((i++))
