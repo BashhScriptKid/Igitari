@@ -122,7 +122,7 @@ Two possible seams, in order of preference:
 Prefer the explicit one. A new word appearing in her vocabulary should be a
 deliberate act, not a side effect of what happens to be in scope.
 
-### 3. The rebase todo list — open, blocked on a model
+### 3. The rebase todo list — belongs to a separate project
 
 The one lazygit channel she does not have, and the largest remaining piece of
 the goal. It is **not declined and not deferred as unworthy** — a sequential
@@ -183,21 +183,103 @@ owns the terminal while it runs and hands back — stays on the right side of th
 guard. So the question is not about state. It is about whether reordering can
 be **said one line at a time** at all.
 
-#### What a working model would have to be
+#### The model that answers it, and why it is not this project
 
-Written down so the idea can be picked up rather than re-derived:
+Asked what it would take to complete this feature *at any cost*, the answer
+came back as a **TUI screen in a separate project** — essentially a specialised
+vim for the rebase todo: line reordering with real motion commands, `Tab`
+triggering `fzf` for verb and commit-tree completion, and the whole thing
+refined for the simple case so it does not carry the full vim tax.
 
-- expresses an **order**, not just a selection — `fzf` cannot, it is a filter
-- lets each line be **invalid or valid in view of its neighbour**, since
-  `squash` folds upward
-- shows the resulting commits **before** anything is rewritten
-- abandons cleanly on `Esc` without inventing a `done`/`cancel` vocabulary
-- produces, at the end, the same scripted `GIT_SEQUENCE_EDITOR` that `reword`
-  already runs
+That is not a failure to find a model. It is the model, correctly scoped.
+Reordering wants a screen; a screen wants an editor; a specialised editor is a
+program of its own. Her shape is one word, one action, back to the prompt, and
+nothing in that shape can hold a buffer to move lines around in.
 
-If a model satisfying all five turns up, this becomes buildable and belongs in
-her shape. If not, `git rebase -i` and `Ctrl+G` are both fine answers and the
-row stays empty with a reason.
+Two attempts at fitting it anyway, both worth recording because both look
+reasonable and both fail for the same reason:
+
+- **A plan-mutating command language** — `list`, `chop <sha>`, `rm <sha>`,
+  `apply`. It expresses reorder (pull a line out, put it back somewhere) and it
+  reads in her sequential form. But it invents a second vocabulary: `chop` and
+  `rm` mean what `dd` and `yy`/`p` already mean to anyone who has met the todo
+  file, and `chop`-then-re-add is two gestures where git has one idea ("move").
+  It teaches a dialect in the one place git's own word has a manual page.
+- **An `fzf` picker** — the earlier sketch. `fzf` is a filter with no reorder
+  gesture at all, so the picker would have had to be handed an order it cannot
+  produce.
+
+The fault is the same in both: **the todo list's power is its text**. Reorder
+is `dd p`. Changing three verbs in a range is a visual block and `:`. Any
+command language over a plan, or any picker over one, is a strictly
+lower-fidelity copy of a text file the user could just edit.
+
+#### What therefore belongs here, and what does not
+
+Not a plan editor. The two pieces that *do* fit her shape:
+
+- **`list`** — print the current todo in git's own verb casing. Read-only, no
+  vocabulary invented, and it is what you want *before* deciding. Standing
+  alone it costs nothing and teaches git's words rather than hiding them. The
+  name is free in git and in bash, and it is a report rather than a verb, so
+  it belongs with `state` and `guess` when it is written.
+- **Preview and run** — let the user edit in `git rebase -i` with the editor
+  they already know, then show the resulting commits **before** replaying.
+  That is where a shell genuinely beats bare git: not at editing text, which a
+  text editor wins, but at *what happens next* — the replay can conflict
+  halfway, and knowing what you are about to get is the useful part. `abort`
+  already exists and is tested as the clean way out.
+
+#### The sibling project this argues for
+
+The rest belongs to a separate project, and this is the brief it inherits. It
+is worth stating as a *planned sibling* rather than as a leftover, because it
+is the second feature to leave Igitari for the same reason, and the second such
+decision is what makes it a pattern rather than an excuse.
+
+**Provisional name:** `igitari-rebase` (rename freely; the point is that it
+knows what it is for).
+
+**What it is:** a rebase-aware editor for the todo file. Not a general editor,
+not a vim distribution — a program that does one document, the way `visudo`
+does one file.
+
+**What it must do:**
+
+- open on the todo file `git rebase -i` hands it, and write it back unchanged
+  in shape so git can parse it
+- **line reordering as a first-class motion** — move the current line or a
+  visual range up and down, because order *is* the operation and there is no
+  `move` verb in git to lean on
+- `Tab` → `fzf` for the two things a person actually has to think about: the
+  **verb** (with the legal set depending on position — the first line cannot be
+  `squash`) and the **commit tree** when a new commit has to be named
+- validate as you go, in view of the neighbour: `squash` on line 1 is an error
+  now, not on save
+- refuse to save a todo it knows git will reject, and say which line
+
+**What it must not become:** a general text editor. The value is that it is
+small and finishes the task, not that it can be learned. If someone needs vim,
+they have vim — this exists for the person who does not, and for the person who
+does but does not want to remember the todo file's grammar at the wrong moment.
+
+**Why it cannot be a subcommand of hers:** because it is a screen, and she is
+one word, one action, back to the prompt. Same reason the staging/hunk manager
+is not hers. That is not a limitation she should try to fix — it is the shape
+that makes her usable in a pipe, in `$(...)`, and mid-conflict without taking
+the terminal away.
+
+**What she keeps:** `list` (read the current todo without an editor) and
+preview-and-run (show the resulting commits before replaying, and hand back
+cleanly through `abort` when a conflict stops the replay). Those are the two
+pieces that are genuinely better in a shell. Everything else is the sibling's.
+
+**Where it should be built:** as a separate repository with its own tests and
+its own lifecycle. Igitari does not vendor it, depend on it, or call it. It sits
+next to her the way `lazygit` does — a different door to the same room.
+
+Recorded here so the project knows its brief, and so nobody re-derives this
+reasoning by trying the two dead ends above a third time.
 
 ## Not doing — with reasons
 

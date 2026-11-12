@@ -25,15 +25,26 @@ None of that needs explaining away. It is the before-picture, and without it the
 | status bar | the prompt: branch, `*` dirty, `^` staged, `_` stash |
 | status panel | `state` — branch, upstream, ahead/behind, operation, work. It pipes. |
 | mouse and key navigation | `fzf` — commits, tags, reflogs, stashes, dangling objects, and the staged / unstaged / tracked / untracked file lists |
-| **the rebase todo list** | **not yet** |
+| **the rebase todo list** | **a separate project** (see below) |
 
-The last row is the remaining distance, and its status is **open, blocked on a
-model** — not declined, not merely unbuilt. The machinery is here: `reword`
-already runs a scripted `git rebase -i`, so one editor script emitting several
-lines instead of one is the whole mechanical gap. What is missing is an
-interaction model that expresses the todo list in her native sequential-CLI
-form — see ROADMAP, "The rebase todo list — open, blocked on a model", for why
-reorder is the sticking point and what a working model would have to do.
+The last row is the remaining distance, and it is not closed here: **it belongs
+to a separate project.** The model exists and has been identified — a
+rebase-aware editor for the todo file, essentially a specialised vim with real
+line reordering and `Tab`-triggered `fzf` for verbs and commits, scoped to the
+task so it carries none of the full vim tax. That is a planned sibling to
+Igitari, not a subcommand of it, because reordering wants a screen and she is
+one word, one action, back to the prompt.
+
+Do not try to fit it into her shape. Two attempts are recorded in the ROADMAP
+as dead ends: a plan-mutating command language (`list`/`chop`/`rm`), and an
+`fzf` picker. Both fail for the same reason — the todo list's power *is* its
+text, so any command language or picker over it is a lower-fidelity copy of a
+file the user could just edit.
+
+What stays here is the small part that genuinely fits: `list` (read the current
+todo without opening an editor) and preview-and-run (show the resulting commits
+before replaying, hand back through `abort` when a conflict stops it). See
+ROADMAP, "The rebase todo list — belongs to a separate project".
 
 **Do not write the goal into the origin.** A document that says she was always meant to be lazygit-in-words is a lie about May 2025, and it is the kind of lie a design document tells when nobody wrote down where the ambition came from.
 
