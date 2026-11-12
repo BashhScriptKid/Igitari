@@ -41,10 +41,12 @@ as dead ends: a plan-mutating command language (`list`/`chop`/`rm`), and an
 text, so any command language or picker over it is a lower-fidelity copy of a
 file the user could just edit.
 
-What stays here is the small part that genuinely fits: `list` (read the current
-todo without opening an editor) and preview-and-run (show the resulting commits
-before replaying, hand back through `abort` when a conflict stops it). See
-ROADMAP, "The rebase todo list — belongs to a separate project".
+**Nothing of it stays here**, not even a read-only view: the todo file only
+exists while an editor holds it, and that editor is the sibling. A command that
+only works while somebody else owns the terminal has no moment to be typed in.
+What she already has and needs nothing added for is `abort` and `continue`,
+which belong to the *aftermath* — the conflict is hers to help with, the plan
+is not. See ROADMAP, "The rebase todo list — belongs to a separate project".
 
 **Do not write the goal into the origin.** A document that says she was always meant to be lazygit-in-words is a lie about May 2025, and it is the kind of lie a design document tells when nobody wrote down where the ambition came from.
 

@@ -214,21 +214,34 @@ is `dd p`. Changing three verbs in a range is a visual block and `:`. Any
 command language over a plan, or any picker over one, is a strictly
 lower-fidelity copy of a text file the user could just edit.
 
-#### What therefore belongs here, and what does not
+#### Nothing of it belongs here, not even a reader
 
-Not a plan editor. The two pieces that *do* fit her shape:
+The first draft of this entry kept two pieces back — a read-only `list` of the
+todo, and a preview-before-replay. Both are wrong, and for the same reason the
+editor is: **the todo file does not exist outside a rebase.**
 
-- **`list`** — print the current todo in git's own verb casing. Read-only, no
-  vocabulary invented, and it is what you want *before* deciding. Standing
-  alone it costs nothing and teaches git's words rather than hiding them. The
-  name is free in git and in bash, and it is a report rather than a verb, so
-  it belongs with `state` and `guess` when it is written.
-- **Preview and run** — let the user edit in `git rebase -i` with the editor
-  they already know, then show the resulting commits **before** replaying.
-  That is where a shell genuinely beats bare git: not at editing text, which a
-  text editor wins, but at *what happens next* — the replay can conflict
-  halfway, and knowing what you are about to get is the useful part. `abort`
-  already exists and is tested as the clean way out.
+Git writes it to `.git/rebase-merge/git-rebase-todo` when `git rebase -i`
+starts, hands that path to `$EDITOR`, waits, reads the result, and consumes it.
+The file does not exist outside that window — verified by aborting a rebase and
+looking. So:
+
+- **`list` has nothing to read.** Outside that window there is no todo; inside
+  it, the program displaying the todo is the editor that holds it. A command
+  that only works while somebody else owns the terminal is a command with no
+  moment to be typed in.
+- **A preview has no hook to hang on.** "Show the resulting commits before
+  replaying" means intercepting between save and replay, and the only hook
+  there is `GIT_SEQUENCE_EDITOR` — the same mechanism `reword` uses. Using it
+  means being the editor. That is the sibling's entire job.
+
+So this is the hunk manager's answer a second time: **a screen is not her
+shape, and partial support for a screen is worse than none.** Half a reader for
+a thing she cannot hold is a command that exists to justify itself.
+
+What she actually contributes to a rebase is already built and needs nothing
+added: `abort` and `continue`, which pick up after the plan has been replayed
+and the conflict lands — the moment that is genuinely hers, because it is one
+word at a prompt and the terminal is free again.
 
 #### The sibling project this argues for
 
@@ -269,10 +282,10 @@ is not hers. That is not a limitation she should try to fix — it is the shape
 that makes her usable in a pipe, in `$(...)`, and mid-conflict without taking
 the terminal away.
 
-**What she keeps:** `list` (read the current todo without an editor) and
-preview-and-run (show the resulting commits before replaying, and hand back
-cleanly through `abort` when a conflict stops the replay). Those are the two
-pieces that are genuinely better in a shell. Everything else is the sibling's.
+**What she keeps:** nothing. The whole channel is the sibling's, as argued
+above. What she already has and needs no change for is `abort` and `continue`,
+which belong to the *aftermath* of a rebase rather than to the plan — the
+conflict is hers to help with, the todo list is not.
 
 **Where it should be built:** as a separate repository with its own tests and
 its own lifecycle. Igitari does not vendor it, depend on it, or call it. It sits
