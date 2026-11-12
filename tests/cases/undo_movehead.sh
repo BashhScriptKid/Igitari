@@ -319,6 +319,36 @@ t_movehead_forward_moves_exactly_to_tip() {
         "should be back on the branch"
 }
 
+# At the tip of a branch there is nothing forward of it either, and the
+# refusal says so instead of moving.
+#
+# What this asserts is behaviour and the facts the message carries -- the
+# branch, which is the thing the user needs to know -- not the sentences.
+# She speaks in her own voice, and rewording her must not cost a test
+# change.
+t_movehead_forward_refuses_at_the_tip() {
+    commit_file a.txt 1 "one"
+    commit_file b.txt 2 "two"
+
+    local branch tip
+    branch=$(git symbolic-ref --short HEAD)
+    tip=$(git rev-parse HEAD)
+    # Detached, but standing exactly on the tip: a branch contains this
+    # commit, and nothing descends from it.
+    git checkout -q "$tip" 2>/dev/null
+
+    local before
+    before=$(git rev-parse HEAD)
+
+    local out
+    out=$(movehead forward 1 2>&1) && fail_assert "should refuse to move forward from the tip"
+
+    assert_eq "$(git rev-parse HEAD)" "$before" "HEAD after a refused move"
+    # The branch is the fact worth naming: it is where the user came from,
+    # and it is what 'forward' would have walked up.
+    assert_contains "$out" "$branch" "should name the branch"
+}
+
 # Zero is not a step. It used to reattach HEAD to the branch tip having
 # "moved" nowhere, which looks like success.
 t_movehead_zero_is_refused() {
@@ -331,4 +361,80 @@ t_movehead_zero_is_refused() {
 
     movehead forward 0 >/dev/null 2>&1 && fail_assert "zero steps should be refused"
     assert_eq "$(git rev-parse HEAD)" "$before" "HEAD after a refused zero-step move"
+}
+
+# A commit on no branch is a branch of one commit: it stands alone, and
+# nothing descends from it, so there is nothing forward to move to.
+#
+# The reflog used to answer here, and it answered a different question --
+# HEAD@{N} is N entries back, not N commits forward -- so 'forward 1' could
+# land on a commit that was not a descendant of this one at all, in another
+# lineage entirely, and look like it had worked.
+t_movehead_forward_refuses_on_a_commit_with_no_branch() {
+    commit_file a.txt 1 "one"
+    commit_file b.txt 2 "two"
+
+    # A commit on a branch of its own, then let the branch go: the commit
+    # survives, reachable only from HEAD.
+    local orphan
+    orphan=$(git rev-parse HEAD)
+    git checkout -q --orphan orphan 2>/dev/null
+    git commit -q --allow-empty -m "orphan root" 2>/dev/null
+    orphan=$(git rev-parse HEAD)
+    git checkout -q master 2>/dev/null || git checkout -q main
+    git branch -D orphan >/dev/null 2>&1
+    git checkout -q "$orphan" 2>/dev/null
+
+    local before
+    before=$(git rev-parse HEAD)
+
+    local out
+    out=$(movehead forward 1 2>&1) && fail_assert "should refuse to move forward from a commit on no branch"
+
+    assert_eq "$(git rev-parse HEAD)" "$before" "HEAD after a refused move"
+    # The one actionable fact here is the command that keeps the commit.
+    # Everything else in the message is hers.
+    assert_contains "$out" "git branch" "should say how to keep the commit"
+}
+
+# The same reasoning backwards: a first commit has nothing behind it, and
+# 'HEAD~1' does not exist. Git's own answer was about pathspecs.
+t_movehead_backward_refuses_past_the_first_commit() {
+    commit_file a.txt 1 "one"
+
+    local before
+    before=$(git rev-parse HEAD)
+
+    local out
+    out=$(movehead backward 1 2>&1) && fail_assert "should refuse to go back past the first commit"
+
+    assert_eq "$(git rev-parse HEAD)" "$before" "HEAD after a refused move"
+    # The one thing that must not happen is handing git's own error back:
+    # 'pathspec' is about paths, and the user asked about commits.
+    assert_not_contains "$out" "pathspec" "should not pass git's pathspec error through"
+}
+
+# A commit that a branch reaches only through a merge is still on that
+# branch's history, and the merge is one commit forward of it. The commit is
+# not on the branch's first-parent chain, so the chain alone cannot count it.
+t_movehead_forward_from_a_merge_side_parent() {
+    commit_file a.txt 1 "one"
+
+    git checkout -q -b side 2>/dev/null
+    commit_file side.txt s "side"
+    local side_commit
+    side_commit=$(git rev-parse HEAD)
+
+    git checkout -q master 2>/dev/null || git checkout -q main
+    commit_file b.txt 2 "two"
+    git merge -q --no-ff side -m "merge side" 2>/dev/null
+
+    local tip
+    tip=$(git rev-parse HEAD)
+    git checkout -q "$side_commit" 2>/dev/null
+
+    movehead forward 1 >/dev/null 2>&1 \
+        || fail_assert "moving forward from a merge side parent should succeed"
+
+    assert_eq "$(git rev-parse HEAD)" "$tip" "HEAD at the merge"
 }

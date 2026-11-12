@@ -738,7 +738,8 @@ WHAT IT DOES
     Forward steps are counted in commits, up the first-parent chain of the
     branch that contains HEAD. Asking for more than that branch holds is
     refused rather than guessed at -- you get the exact count it could move
-    and nothing moves.
+    and nothing moves. The same goes for 'backward': a first commit has
+    nothing behind it.
 
 EXAMPLES
     movehead backward 3           Stand three commits behind where I am
@@ -760,11 +761,12 @@ WATCH OUT
     pick a direction and say how far. Zero is refused: it is nowhere, and
     reporting success for it would be a lie.
 
-    If no branch contains HEAD at all -- you are detached on something no
-    branch points at -- forward falls back to the reflog, which counts entries
-    rather than commits. That is a real difference: the reflog remembers every
-    checkout and reset, not just history. It is the only lead left in that
-    case, but the landing place may not be 'steps' commits along any branch.
+    If no branch contains HEAD at all -- you are detached on a commit no
+    branch points at -- there is nothing forward to move to, and it is
+    refused rather than guessed at: nothing descends from it, so there is no
+    forward. The reflog used to answer here, but it counts entries rather than
+    commits, so 'forward 1' could land on a commit that was not a descendant
+    of this one at all. 'git branch <name>' keeps it.
 EOF
     )
     [undo]=$(cat <<'EOF'
@@ -4372,6 +4374,25 @@ movehead() {
     fi
 
     if [[ "$direction" == "backward" ]]; then
+        # 'HEAD~N' is N first-parent steps back, so how many commits are
+        # behind can be counted before the move. Asking for more than there
+        # is used to hand the failure to git, which answers "pathspec
+        # 'HEAD~2' did not match" -- a message about paths, about a commit.
+        local behind
+        behind=$(git rev-list --first-parent --count HEAD 2>/dev/null)
+        behind=$(( ${behind:-0} > 0 ? behind - 1 : 0 ))
+        if ((steps > behind)); then
+            if ((behind == 0)); then
+                # There is nothing to count here, so the count is not the
+                # interesting part -- the reason is. A first commit has no
+                # parent, so 'backward' has nowhere to go from it.
+                echo "This is the first commit. There is no \"behind\" to go to (you asked for $steps)."
+            else
+                echo "Only $behind commit(s) behind this one (you asked for $steps)."
+            fi
+            echo "Nothing was moved."
+            return 1
+        fi
         git checkout "HEAD~${steps}"
     elif [[ "$direction" == "forward" ]]; then
         if git symbolic-ref --short HEAD 2>/dev/null >/dev/null; then
@@ -4411,20 +4432,53 @@ movehead() {
                     # unrelated commit a fixed number of entries back -- a
                     # plausible-looking landing place that was neither the tip
                     # nor 'steps' away. Refuse instead of inventing an answer.
-                    echo "Only $available commit(s) forward on '$target_branch' (asked for $steps)."
+                    if ((available == 0)); then
+                        echo "Nothing ahead on '$target_branch' (you asked for $steps)."
+                    else
+                        echo "Only $available commit(s) forward on '$target_branch' (you asked for $steps)."
+                    fi
                     echo "Nothing was moved."
                     return 1
                 fi
                 target=$(printf '%s\n' "$chain" | sed -n "$((idx - steps))p")
+            else
+                # The branch contains us, but not on its first-parent chain:
+                # this commit is reachable only through a merge. The branch
+                # still holds commits that descend from this one, so walk the
+                # ancestry path -- nearest descendant first -- rather than
+                # pretending the first-parent chain has it.
+                local ancestry count
+                ancestry=$(git rev-list --ancestry-path --topo-order --reverse "$here..$target_branch" 2>/dev/null)
+                count=$(printf '%s\n' "$ancestry" | sed '/^$/d' | wc -l | tr -d ' ')
+                available=$(( count + 0 ))
+                if ((steps > available)); then
+                    if ((available == 0)); then
+                        echo "Nothing ahead on '$target_branch' (you asked for $steps)."
+                    else
+                        echo "Only $available commit(s) forward on '$target_branch' (you asked for $steps)."
+                    fi
+                    echo "Nothing was moved."
+                    return 1
+                fi
+                target=$(printf '%s\n' "$ancestry" | sed -n "${steps}p")
             fi
         fi
 
-        # No branch contains us at all: the reflog is the only remaining lead.
-        # It is a guess about *which* commit, but it is not a guess about
-        # distance -- HEAD@{N} is N entries back, which is a different thing
-        # from N commits forward, so only use it when no branch can answer.
+        # No branch contains this commit at all. It stands alone: a branch of
+        # one commit, with nothing descending from it, so there is nothing to
+        # move forward to. The reflog used to answer here, and it answered a
+        # different question -- HEAD@{N} is N entries back, not N commits
+        # forward -- so 'forward 1' could land on a commit that was not a
+        # descendant of this one at all, in another lineage entirely. Refuse
+        # instead, and say how to keep the commit.
+        #
+        # This message belongs here and nowhere else: every other refusal in
+        # this function names a branch, and this is the one case with no
+        # branch to name.
         if [[ -z "${target:-}" ]]; then
-            target=$(git rev-parse "HEAD@{$steps}" 2>/dev/null)
+            echo "No branch contains this commit, so nothing descends from it. Nothing was moved."
+            echo "If you want to keep it, 'git branch <name>' will (you asked for $steps)."
+            return 1
         fi
 
         if [[ -z "${target:-}" ]] || ! git checkout "$target" 2>/dev/null; then

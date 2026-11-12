@@ -46,6 +46,40 @@ that overstates the work left is as useless as one that understates it.
   installed, a built-in renderer with byte-identical output when it is not.
   `--all`, `--no-collapse`, `--simple`, `--color`. With `REPORT_STAGES=1`
   (the default) the tree prints after a staging command exits 0.
+- **`movehead` forward/backward.** Both directions count commits, never
+  reflog entries. A commit on no branch is a branch of one commit, standing
+  alone: it has nothing forward of it and nothing behind it if it is the
+  first, and both are refused rather than guessed at.
+
+#### A commit on no branch is a branch of one commit
+
+The rule that decided the `movehead` fallback, and it is worth writing down
+because it generalises past this one command:
+
+> A detached commit that no branch contains is its own branch, of one commit.
+
+Which means it has a length of one, and therefore zero commits forward of it
+and zero commits behind it if it is a first commit. Both directions are
+defined, and both answer zero.
+
+What it rules out is the old fallback, which answered a different question
+with the same number: `HEAD@{N}` counts *reflog entries*, not commits. From an
+orphan commit, `movehead forward 1` landed on a commit that was not a
+descendant of it at all — a plausible-looking landing place in another
+lineage, reached by accident, because the reflog entry nearest the hand was
+whatever had happened to be done last.
+
+The refusal is also the advice. A detached commit is held by HEAD alone; once
+you move off it, only the reflog holds it, and `git gc` eventually prunes
+that. So the message names `git branch <name>` — not as something she does,
+because `movehead` moves HEAD and does not create branches, but as the thing
+the user wants anyway.
+
+One more case fell out of the same reasoning. A commit that a branch reaches
+only through a merge is on that branch's history but not on its first-parent
+chain, so the chain could not count it and the answer used to fall through to
+the reflog as well. It is a real forward step — the merge is one commit
+forward of it — so the ancestry path counts it now, nearest descendant first.
 
 ## What is left
 
@@ -105,18 +139,6 @@ rewritten on a guess.
 
 This is the largest remaining piece of the goal (lazygit-parity in the
 shell), and it is a known-shaped job rather than an open one.
-
-### 4. `movehead` reflog fallback
-
-`forward N` walks the first-parent chain of the branch containing HEAD, and
-refuses when N exceeds what that branch holds. When no branch contains HEAD at
-all — detached on an orphan commit — it falls back to `HEAD@{N}`, which counts
-*reflog entries*, not commits.
-
-That fallback is a different question answered with the same number. It is the
-only remaining place where a value can be plausible and wrong. Options: remove
-it (fail honestly instead), or name the difference in the output when it is
-used. Removing is cleaner.
 
 ## Not doing — with reasons
 
