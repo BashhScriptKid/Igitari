@@ -69,6 +69,8 @@ Everything is in `igitari.sh` (~9000 lines). The script is organized into labele
     the "Bump version to X" commit, fetches the commit range between the
     installed SHA and the head, and notifies in the background by signal. See
     "The release model" below.
+  - `LAZYSTATUS` — `lazystatus`, a tree of every changed path drawn the way
+    lazygit draws it. Display only: touches no index, worktree or history.
   - `MAIN` — Entry point and main interactive loop
 
 Two exposed commands sit in `[IGITARI]` without a `#--|` marker of their own:
