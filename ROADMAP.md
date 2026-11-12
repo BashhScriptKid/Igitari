@@ -14,9 +14,10 @@ suite and CI that both now exist. Everything below was checked against
 |---|---|
 | Version | 10.0.1 |
 | Size | ~9000 lines, 181 functions, one file |
-| Tests | 250, in 19 files under `tests/cases/` |
+| Tests | 251, in 19 files under `tests/cases/` |
 | CI | shellcheck + parse check + suite, `.github/workflows/tests.yml` |
-| Verbs git lacks | `forge`, `guess`, `prune-branches`, `conflict`, `state`, `squash`, `discard`, `reword`, `transplant`, `decimate`, `undo`, `redo`, `movehead`, `untrack`, `retrack`, `unstage`, `abort`, `continue`, `lazystatus`, `openweb`, `fzf` |
+| Verbs git lacks | `forge`, `prune-branches`, `conflict`, `squash`, `discard`, `reword`, `transplant`, `decimate`, `undo`, `redo`, `movehead`, `untrack`, `retrack`, `unstage`, `abort`, `continue`, `openweb`, `fzf` |
+| Queries and reports, not verbs | `state`, `lazystatus` (reports), `guess` (prints one value to stdout) |
 
 ## What is done
 
