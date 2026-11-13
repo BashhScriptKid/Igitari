@@ -229,3 +229,19 @@ t_unstage_patch_reaches_git_reset_p() {
 # same as 'git add'. Running from a subdirectory must unstage the file under
 # it -- not the whole repository, and not nothing.
 # A known bug, asserted where it was found: see the commit after this one.
+
+t_unstage_from_a_subdirectory_stays_local() {
+    commit_file top.txt top "first"
+    mkdir -p sub
+    printf 'inner\n' >sub/inner.txt
+    printf 'changed\n' >top.txt
+    git add top.txt sub/inner.txt
+
+    local out status=0
+    out=$(cd sub && execute_cmd "unstage ." 2>&1) || status=$?
+
+    assert_eq "$status" "0" "unstaging inside a subdirectory: [$out]"
+    assert_eq "$(git diff --cached --name-only)" "top.txt" \
+        "only the subdirectory's file is unstaged"
+    assert_eq "$(cat sub/inner.txt)" "inner" "and it stays on disk"
+}

@@ -5561,8 +5561,16 @@ unstage() {
     # With -u, only paths git already tracks count, so a file added for the
     # first time stays staged - the mirror of 'git add -u', which never
     # adds new files.
+    #
+    # --relative is not decoration. Run from a subdirectory, 'git diff
+    # --name-only' reports paths from the repository root, and those names are
+    # then handed to 'git restore --staged' / 'git rm --cached', which resolve
+    # them from the current directory -- so 'sub/inner.txt' became
+    # 'sub/sub/inner.txt' and failed. --relative makes git report the path the
+    # way the next command will read it. It only changes anything below the
+    # root, which is exactly when it is needed.
     local -a targets=()
-    local -a filters=()
+    local -a filters=(--relative)
     ((update)) && filters+=(--diff-filter=MDTR)
 
     if ((${#paths[@]} > 0)); then
