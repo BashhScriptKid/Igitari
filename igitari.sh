@@ -6225,6 +6225,26 @@ __forge_call() {
 
 ## FZF-dependent features
 # Requires fzf to be installed on system but will not affect overall functionality.
+# Remove ANSI colour escape sequences from a string.
+#
+# Selectors ask git for '--color=always' so fzf can paint the list. The colour
+# arrives attached to whatever field is being extracted -- '\e[33m7ab0ead\e[m'
+# -- and git rejects that as an object name without saying so, so 'git show -s'
+# printed nothing and the failure looked like an empty result.
+#
+# Written as a loop rather than with ${var//...}: bash does not expand \e in a
+# pattern substitution, so the obvious one-liner silently did nothing.
+__strip_ansi() {
+    local s="$1" out=""
+    while [[ "$s" == *$'\e['* ]]; do
+        out+="${s%%$'\e['*}"
+        s=${s#*$'\e['}
+        # Drop the parameter bytes and the final 'm'.
+        s=${s#*m}
+    done
+    printf '%s' "$out$s"
+}
+
 __check_fzf() {
     if ! command -v fzf &>/dev/null; then
         echo -e "\e[93m\e[1mWarning: You're accessing fzf-based features but it's not installed on your system! The command name should've been obvious though :/ \e[0m"
@@ -6299,8 +6319,15 @@ fzf() {
 
         selected_commit=$(git log --oneline --color=always | __fzf-exec)
 
-        # Extract the short SHA from the selected commit
+        # Extract the short SHA from the selected commit.
+        #
+        # '--color=always' is there for fzf, which paints the line; the escape
+        # codes come back attached to the sha, and 'git show -s <sha-with-codes>'
+        # returns nothing without complaining. So the colour comes off the field
+        # even though it stays on the line: 'fzf commits message' and '... diffs'
+        # were both silently empty before this.
         short_sha=${selected_commit%% *}
+        short_sha=$(__strip_ansi "$short_sha")
 
         # Return the requested value, short_sha by default
         case "${1:-}" in
@@ -6324,8 +6351,9 @@ fzf() {
 
         selected_location=$(git reflog --color=always | __fzf-exec)
 
-        # Extract the short SHA from the selected commit
+        # Same as fzf_logcommits: the colour is for the picker, not for the sha.
         short_sha=${selected_location%% *}
+        short_sha=$(__strip_ansi "$short_sha")
 
         # Return the requested value, short_sha by default
         case "${1:-}" in

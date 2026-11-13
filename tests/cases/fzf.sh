@@ -53,6 +53,42 @@ _fzf_out() {
 
 # --- commits ---------------------------------------------------------------
 
+t_fzf_commits_returns_a_short_sha() {
+    new_repo
+    commit_file one.txt one
+    commit_file two.txt two
+
+    # The newest commit is first in 'git log --oneline', so the stub picks it.
+    __fzf_choose first
+    local out
+    out=$(_fzf_out commits)
+
+    # A short sha: hex, and either the full object name or git's abbreviation.
+    # A sha and nothing else: no colour codes. 'git log --color=always' is what
+    # the picker is fed, and the first version of this selector returned the
+    # coloured field, which git then refused as an object name -- so
+    # 'fzf commits message' was silently empty for every user.
+    [[ "$out" =~ ^[0-9a-f]{7,64}$ ]] || fail_assert "not a bare sha: [$out]"
+    # Asserted on the raw call as well: _fzf_out strips colour for comparison,
+    # so the check above would pass on a coloured sha. This is the bug that
+    # reached users, so it is tested without the harness's help.
+    hash -r 2>/dev/null
+    local raw
+    raw=$(fzf commits 2>/dev/null)
+    [[ "$raw" != *$'\e['* ]] || fail_assert "sha carries colour codes: [$raw]"
+    # And it is the commit the picker would have shown first.
+    assert_eq "$(git rev-parse --short "$out")" "$(git rev-parse --short HEAD)"
+}
+
+t_fzf_commits_message_returns_the_subject() {
+    new_repo
+    commit_file one.txt one
+    commit_file two.txt two "second commit"
+
+    __fzf_choose first
+    assert_eq "$(_fzf_out commits message)" "second commit"
+}
+
 t_fzf_commits_cancelled_prints_nothing() {
     new_repo
     commit_file one.txt one
