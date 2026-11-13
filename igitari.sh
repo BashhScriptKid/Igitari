@@ -6594,7 +6594,7 @@ fzf() {
     # under 'set -u' a missing one aborted the whole picker.
     local returntype="${2:-}"
 
-    case $1 in
+    case "${1:-}" in
     commits*) fzf_logcommits $returntype ;;
     tags*) fzf_tags $returntype ;;
     reflogs*) fzf_reflogs $returntype ;;

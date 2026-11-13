@@ -238,6 +238,22 @@ t_fzf_stashes_with_none_reports_it() {
 
 # --- the help page ---------------------------------------------------------
 
+t_fzf_with_no_selector_names_every_selector() {
+    new_repo
+    commit_file one.txt one
+
+    __fzf_choose first
+    local out
+    out=$(_fzf_out)
+
+    # The dispatcher's arms and the help page must agree, or the page is
+    # promising less than she can do (or more).
+    local sel
+    for sel in commits tags reflogs staged unstaged tracked untracked stashes dangling; do
+        [[ "$out" == *"$sel"* ]] || fail_assert "help omits '$sel'"
+    done
+}
+
 t_fzf_with_an_unknown_selector_prints_help_and_fails() {
     new_repo
     commit_file one.txt one
