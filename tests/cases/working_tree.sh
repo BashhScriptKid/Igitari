@@ -180,3 +180,52 @@ t_unstage_refuses_an_unknown_flag() {
     assert_contains "$out" "unknown option" "what it says"
     assert_eq "$(git status --porcelain)" "" "and nothing was touched"
 }
+
+# 'unstage' takes git add's grammar, and git add has a --force. This one has
+# no use for it -- nothing in the index is ignored, and the working tree is
+# never touched -- so it is refused rather than silently swallowed, because a
+# flag that is accepted and ignored is a lie about what the command does.
+t_unstage_refuses_force() {
+    commit_file a.txt one "first"
+    printf 'changed\n' >a.txt
+    git add a.txt
+
+    local out status=0
+    out=$(execute_cmd "unstage --force a.txt" 2>&1) || status=$?
+
+    ((status != 0)) || fail_assert "--force should be refused, not ignored"
+    assert_contains "$out" "--force" "it names the flag it is refusing"
+    assert_eq "$(git diff --cached --name-only)" "a.txt" \
+        "and the file is still staged"
+}
+
+# -p is git's own interactive unstaging, so it must reach 'git reset -p'
+# rather than being turned into a pathname or dropped. The terminal belongs to
+# git here; this only checks that the handover happens, with the pathspec
+# intact, which is the part Igitari decides.
+t_unstage_patch_reaches_git_reset_p() {
+    commit_file a.txt one "first"
+    printf 'changed\n' >a.txt
+    git add a.txt
+
+    local out status=0
+    out=$(git() {
+             if [[ "$1" == "reset" ]]; then
+                 printf 'HANDOVER: %s\n' "$*"
+                 return 0
+             fi
+             command git "$@"
+         }
+         execute_cmd "unstage -p a.txt" 2>&1) || status=$?
+
+    assert_eq "$status" "0" "the handover should succeed: [$out]"
+    assert_contains "$out" "HANDOVER: reset -p" "it dispatches to git reset -p"
+    assert_contains "$out" "a.txt" "and passes the pathspec through"
+    assert_eq "$(git diff --cached --name-only)" "a.txt" \
+        "the stub did not really run, so the index is untouched"
+}
+
+# The pathspec is resolved by git, relative to where the user is standing, the
+# same as 'git add'. Running from a subdirectory must unstage the file under
+# it -- not the whole repository, and not nothing.
+# A known bug, asserted where it was found: see the commit after this one.
