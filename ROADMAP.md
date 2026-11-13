@@ -12,9 +12,9 @@ suite and CI that both now exist. Everything below was checked against
 
 | | |
 |---|---|
-| Version | 10.0.1 |
+| Version | 10.1.0 |
 | Size | ~9000 lines, 181 functions, one file |
-| Tests | 251, in 19 files under `tests/cases/` |
+| Tests | 272, in 20 files under `tests/cases/` |
 | CI | shellcheck + parse check + suite, `.github/workflows/tests.yml` |
 | Verbs git lacks | `forge`, `prune-branches`, `conflict`, `squash`, `discard`, `reword`, `transplant`, `decimate`, `undo`, `redo`, `movehead`, `untrack`, `retrack`, `unstage`, `abort`, `continue`, `openweb`, `fzf` |
 | Queries and reports, not verbs | `state`, `lazystatus` (reports), `guess` (prints one value to stdout) |
@@ -84,27 +84,36 @@ forward of it — so the ancestry path counts it now, nearest descendant first.
 
 ## What is left
 
-### 1. Grouping: `(a || b) && c`
+### 1. Grouping — done, in 10.1.0
 
-Unbuilt, and the only thing gitsh does not do either.
+`(a || b) && c` runs the group as one unit and reports a single status. It was
+the last thing gitsh does not do either.
 
-`process_command_line` splits on `&&`, `||`, `;` with `__split_operators()`,
-a quote-aware scanner — an operator inside quotes or inside a `$(...)` is part
-of the message, not an operator — and decides each operator on the status of the
-last command that ran, which is POSIX's left-to-right rule. What it still cannot
-do is express grouping: that needs an expression parser with precedence over the
-scanner's output. `__split_argv` already tokenizes quotes and `$(...)`, so the
-pieces exist — what is missing is the parser.
+`__split_operators()` emits `(` and `)` as tokens when they open and close a
+group, and `process_command_line()` delegates to `__run_group()`, which takes an
+already-split segment list and recurses on a group's slice. Not a tree: the
+left-to-right loop is the same one as before, plus one arm.
 
-Decide first, before any code:
-- Igitari's current left-to-right matches POSIX `sh`. gitsh binds `&&` tighter
-  than `||`, which is a deviation. **Follow POSIX**, since the whole point of
-  the operator layer is that it behaves like the shell you already know.
-- Grouping must not soften the no-eval rule. The parser produces an argv and
-  an order, never a string that gets evaluated.
+Three rules decide where a paren is a group, each found by a case that broke:
 
-Lowest priority of anything here: the payoff is rare and the engine change is
-the riskiest thing on this list.
+- **Whitespace does not end command position.** Only a word does, or `&& (a)`
+  never opens one.
+- **`<(...)` is not a group.** It is a redirect into a subshell, one word, and
+  its operators belong inside — the scanner enters the same opaque mode `$(`
+  uses. Without it the `&&` inside a process substitution was split as
+  top-level.
+- **`echo (a)` and `x=(a)` are not groups.** A paren not at command position
+  stays part of its word, which is what lets bash report its own syntax error.
+
+Both questions this section used to ask were settled as written: **follow
+POSIX** (`&&` and `||` are equal and bind left to right, `;` is weaker), and
+**no eval** — the parser emits a segment list and recursion, never a string.
+
+**The oracle is bash**, in `tests/cases/oracle.sh`, and the tests were written
+before the parser. `tools/grouping-oracle.sh` is a development aid beside her —
+not sourced, not referenced, exits 2 without the sibling project — cross-checking
+the scanner's structure against framehead's tokeniser. Bash says whether the
+right commands run; the tokeniser says why they differ.
 
 ### 2. Extension points in the RC
 
